@@ -52,9 +52,11 @@ Once it's confirmed, the add-on publishes `heron_scarer/trigger`. It triggers ag
 1. **MQTT:** install the Mosquitto broker add-on and set up the MQTT integration. Give Frigate and heron_watcher their own HA users (local only) for the broker.
 2. **Camera:** nothing special, dome or bullet, mount it as best as you can for your local environment, looking down on the edge where herons stand. In my case I have an end wall of an outhouse part of the building with power inside. This install uses an Annke I51DE (C500, 5 MP I got cheap on eBay for £23) on a powerlan connection in my case. Give the camera a view-only user for Frigate, set NTP and DST, and turn off its cloud, UPnP and its own motion detection.
 3. **Frigate 0.16+:** merge `frigate/pond-camera.yml` into your config and fill in the placeholders. Then redraw the zone and masks for your view in the Frigate UI (Settings → Masks / Zones). Notes on each setting are in the file.
-4. **heron_watcher add-on**, either:
+4. **heron_watcher add-on** (amd64 tested; **aarch64 untested, reports welcome**), either:
    - **As a local add-on:** copy `heron_watcher/` to `/addons/heron_watcher` (Samba share `addons`). Then Add-on Store → ⋮ → *Check for updates*, and install it from **Local add-ons**.
-   - **From this repo:** Add-on Store → ⋮ → Repositories → add the repo URL. That only works once the repo is public.
+   - **From this repo:** Add-on Store → ⋮ → Repositories → add `https://github.com/Vict20/heron-scarer`, then install **Heron Watcher** from the list.
+
+   **Raspberry Pi 4/5, HA Green or HA Yellow (aarch64):** it should build, but nobody has tried it yet. Expect a slow first build, and a CLIP check taking a few seconds rather than about one, which is still fine for this job. If you try it, please open an issue saying how it went.
 
    The first build takes several minutes. The image is about 1.5 GB, and the CLIP model (about 600 MB) downloads on first start into the add-on's data folder, which is left out of backups. Set the MQTT user and the options in the Configuration tab, then start it.
 5. **Home Assistant:**

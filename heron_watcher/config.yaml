@@ -2,8 +2,12 @@ name: Heron Watcher
 version: "0.1.6"
 slug: heron_watcher
 description: Confirms herons from Frigate bird detections and tells Home Assistant over MQTT
+# amd64 is what it runs on. aarch64 (Raspberry Pi 4/5, HA Green, HA Yellow)
+# should build (python:3.12-slim and the CPU build of PyTorch both exist for
+# ARM) but is untested.
 arch:
   - amd64
+  - aarch64
 startup: application
 boot: auto
 # A tiny init process (tini) as PID 1 passes HA's stop signal on to Python;
