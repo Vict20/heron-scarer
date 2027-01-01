@@ -1,0 +1,29 @@
+# Add to scripts.yaml. The heron package sends its alert through this.
+# The Companion app can re-register under a new device name, so the notify
+# action is worked out at run time. It prefers a device whose name contains
+# "pixel" (change that to match your phone), else the first mobile_app device.
+notify_phone:
+  alias: Notify phone
+  fields:
+    title:
+      description: Notification title
+    message:
+      description: Notification text
+    data:
+      description: Optional extra notification data (image, url, ...)
+      example: '{"image": "/local/x.jpg"}'
+  sequence:
+    - variables:
+        phone_service: >-
+          {% set names = integration_entities('mobile_app') | map('device_attr', 'name') | reject('none') | unique | list %}
+          {% set phones = names | select('search', 'pixel', ignorecase=True) | list %}
+          {% set pick = (phones + names) | first | default('') %}
+          {% if pick %}notify.mobile_app_{{ pick | slugify }}{% endif %}
+    - condition: template
+      value_template: "{{ phone_service | length > 0 }}"
+    - action: "{{ phone_service }}"
+      data:
+        title: "{{ title | default('') }}"
+        message: "{{ message }}"
+        data: "{{ data | default({}) }}"
+  mode: parallel

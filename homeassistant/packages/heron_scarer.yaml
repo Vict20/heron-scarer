@@ -1,0 +1,146 @@
+# Home Assistant package for the heron scarer.
+# Put this file in /config/packages/ and make sure configuration.yaml has:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# heron_watcher creates these itself over MQTT discovery:
+#   binary_sensor.heron_scarer_heron_present
+#   sensor.heron_scarer_last_heron
+
+input_boolean:
+  heron_scarer_armed:
+    name: Heron scarer armed
+    icon: mdi:shield-bird
+
+script:
+  heron_deter:
+    alias: Heron deterrent
+    icon: mdi:bird
+    mode: single
+    fields:
+      event_id:
+        description: Frigate event id
+      camera:
+        description: Frigate camera name
+    sequence:
+      # ---- Lights: Eufy "Pond view" (battery) and "Back garden" floodlight ----
+      # Only in the dark (a floodlight does nothing in daylight). Pond view
+      # only if its battery is above 30% (every flash costs battery).
+      # A light that was already on (switched on by hand) is left alone.
+      - variables:
+          pond_light_was_on: "{{ is_state('light.pond_view_light', 'on') }}"
+          garden_light_was_on: "{{ is_state('light.back_garden_light', 'on') }}"
+      - if:
+          - condition: state
+            entity_id: sun.sun
+            state: below_horizon
+        then:
+          # Both lights at once: a slow or asleep camera mustn't hold up the other.
+          - parallel:
+              # Pond view light (S120, via Home_Base): OFF FOR NOW. On 18 Dec 2026 the
+              # Home_Base refused HA's "light on" ("Home_Base refused the change to
+              # Pond View Light"), though the eufy app can switch it. Uncomment if a
+              # later eufy_home_security version fixes it.
+              # - if:
+              #     - condition: numeric_state
+              #       entity_id: sensor.pond_view_battery
+              #       above: 30
+              #     - "{{ not pond_light_was_on }}"
+              #   then:
+              #     - action: light.turn_on
+              #       continue_on_error: true
+              #       target: { entity_id: light.pond_view_light }
+              #     - delay: { seconds: 15 }
+              #     - action: light.turn_off
+              #       continue_on_error: true
+              #       target: { entity_id: light.pond_view_light }
+              # Back garden floodlight (mains powered, so no battery check):
+              # flash it 3 times, then hold it on for the rest of the 30 s.
+              # It connects via eufy's servers (see the HA repair notice), so
+              # each command can lag a second or two; the flashes are slow on
+              # purpose so they don't bunch up.
+              - if:
+                  - "{{ not garden_light_was_on }}"
+                then:
+                  - repeat:
+                      count: 3
+                      sequence:
+                        - action: light.turn_on
+                          continue_on_error: true
+                          target: { entity_id: light.back_garden_light }
+                        - delay: { seconds: 2 }
+                        - action: light.turn_off
+                          continue_on_error: true
+                          target: { entity_id: light.back_garden_light }
+                        - delay: { seconds: 2 }
+                  - action: light.turn_on
+                    continue_on_error: true
+                    target: { entity_id: light.back_garden_light }
+                  - delay: { seconds: 18 }
+                  - action: light.turn_off
+                    continue_on_error: true
+                    target: { entity_id: light.back_garden_light }
+      #
+      # Eufy siren: very loud, and herons get used to repeated noise. Keep it
+      # for rare use, e.g. only if the heron is still there after the light.
+      # - action: siren.turn_on
+      #   target: { entity_id: siren.pond_view_siren }
+      # - delay: { seconds: 5 }
+      # - action: siren.turn_off
+      #   target: { entity_id: siren.pond_view_siren }
+      #
+      # ---- Other deterrents, once the hardware is chosen ----
+      # Water jet through a smart valve / relay on a solenoid:
+      # - action: switch.turn_on
+      #   target: { entity_id: switch.pond_sprinkler_valve }
+      # - delay: { seconds: 6 }
+      # - action: switch.turn_off
+      #   target: { entity_id: switch.pond_sprinkler_valve }
+      #
+      # Sound on a speaker (vary it: herons get used to one noise):
+      # - action: media_player.play_media
+      #   target: { entity_id: media_player.garden_speaker }
+      #   data:
+      #     media_content_type: music
+      #     media_content_id: >-
+      #       media-source://media_source/local/heron/{{ ['dog.mp3','shout.mp3','clap.mp3'] | random }}
+      - action: logbook.log
+        data:
+          name: Heron scarer
+          message: "Deterrent fired for Frigate event {{ event_id }} on {{ camera }}"
+
+automation:
+  - id: heron_scarer_fire
+    alias: Heron scarer - fire deterrent
+    description: heron_watcher confirmed a heron at the pond
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: mqtt
+        topic: heron_scarer/trigger
+    conditions:
+      - condition: state
+        entity_id: input_boolean.heron_scarer_armed
+        state: "on"
+    actions:
+      # script.turn_on starts the deterrent without waiting for it to finish
+      # (the light stays on 30 s), so the phone alert goes out straight away.
+      - action: script.turn_on
+        target: { entity_id: script.heron_deter }
+        data:
+          variables:
+            event_id: "{{ trigger.payload_json.event_id }}"
+            camera: "{{ trigger.payload_json.camera }}"
+      # Phone notification with Frigate's snapshot, through the shared
+      # script.notify_phone (it finds the phone even after the Companion app
+      # re-registers under a new name).
+      - action: script.notify_phone
+        continue_on_error: true
+        data:
+          title: Heron at the pond
+          message: >-
+            {{ trigger.payload_json.reason }}
+            ({{ (trigger.payload_json.confidence * 100) | round }}%)
+          data:
+            image: "/api/frigate/notifications/{{ trigger.payload_json.event_id }}/snapshot.jpg"
+            url: "/ccab4aaf_frigate/ingress"

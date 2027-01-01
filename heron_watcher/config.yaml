@@ -1,0 +1,61 @@
+name: Heron Watcher
+version: "0.1.6"
+slug: heron_watcher
+description: Confirms herons from Frigate bird detections and tells Home Assistant over MQTT
+arch:
+  - amd64
+startup: application
+boot: auto
+# A tiny init process (tini) as PID 1 passes HA's stop signal on to Python;
+# without it Python ignored SIGTERM and HA force-killed it after 10 s (exit 137).
+init: true
+services:
+  - mqtt:need
+map:
+  - share:rw
+# The CLIP model download (~600 MB, in /data/hf) can be fetched again, so keep
+# it out of HA backups.
+backup_exclude:
+  - "hf/*"
+options:
+  frigate_url: "http://ccab4aaf-frigate:5000"
+  cameras: ["pond"]
+  zones: ["pond_edge"]
+  min_score: 0.45
+  # Box area in Frigate detect pixels (1920x1440). The decoy at the far corner
+  # was ~11,000; 5,000 drops sparrow-sized birds but keeps a distant heron.
+  min_area: 5000
+  min_dwell_s: 2
+  verifier: clip
+  # 0.6 let a woodpigeon through (0.76) on 20 Dec 2026; the decoy scored 0.98-0.99.
+  clip_threshold: 0.85
+  verify_confirmations: 2
+  retrigger_s: 60
+  accept_unverified: false
+  save_crops_dir: /share/heron_scarer/crops
+  log_level: INFO
+schema:
+  frigate_url: url
+  cameras: ["str"]
+  zones: ["str"]
+  min_score: float(0,1)
+  min_area: int(0,)
+  min_dwell_s: float(0,)
+  verifier: list(clip|none)
+  clip_threshold: float(0,1)
+  verify_confirmations: int(1,5)?
+  retrigger_s: float(5,)
+  accept_unverified: bool
+  save_crops_dir: str?
+  log_level: list(DEBUG|INFO|WARNING|ERROR)
+  heron_pattern: str?
+  sub_label_min_score: float(0,1)?
+  trust_sub_label: bool?
+  carry_streak_s: float(0,)?
+  snapshot_only: bool?
+  crop_pad: float(0,2)?
+  clip_model: str?
+  mqtt_host: str?
+  mqtt_port: port?
+  mqtt_username: str?
+  mqtt_password: password?
